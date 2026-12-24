@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Racotta VoC — Aplikasi Analisis Ulasan Pelanggan</title>
+  <!-- Meta agar siap dipasang ke Layar Utama (Add to Home Screen / PWA) -->
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Racotta VoC" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class'
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html {
+      scroll-behavior: smooth;
+    }
+    .card {
+      border-radius: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+    .badge-positif {
+      background-color: #dcfce7;
+      color: #166534;
+    }
+    .dark .badge-positif {
+      background-color: rgba(22, 163, 74, 0.22);
+      color: #86efac;
+    }
+    .badge-netral {
+      background-color: #fef3c7;
+      color: #92400e;
+    }
+    .dark .badge-netral {
+      background-color: rgba(245, 158, 11, 0.22);
+      color: #fcd34d;
+    }
+    .badge-negatif {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+    .dark .badge-negatif {
+      background-color: rgba(220, 38, 38, 0.22);
+      color: #fca5a5;
+    }
+    /* Penyesuaian peta saat mode gelap */
+    .dark .leaflet-tile-pane.street-dark {
+      filter: invert(0.92) hue-rotate(180deg) brightness(0.92) contrast(0.9);
+    }
+    .leaflet-container {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      z-index: 1;
+    }
+    /* Toggle Switch Minimalist */
+    .theme-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 56px;
+      height: 30px;
+      padding: 4px;
+      border-radius: 9999px;
+      background-color: #3a3a3c;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+    .theme-switch:hover {
+      background-color: #48484a;
+    }
+    .theme-switch-knob {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background-color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      transform: translateX(0);
+      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .dark .theme-switch {
+      background-color: #52525b;
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .dark .theme-switch-knob {
+      transform: translateX(26px);
+    }
+    .app-view {
+      animation: fadeSlide 0.22s ease-out;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    body.presentation-mode #dataNoticeBanner {
+      display: none !important;
+    }
+    body.presentation-mode #sidebarNav {
+      display: none !important;
+    }
+    body.presentation-mode #appContentWrap {
+      padding-left: 0 !important;
+    }
+    @media print {
+      .no-print, #sidebarNav, #mobileBottomNav, #themeToggle, #toast, #reviewModal {
+        display: none !important;
+      }
+      #appContentWrap {
+        padding-left: 0 !important;
+        padding-bottom: 0 !important;
+      }
+      .app-view {
+        display: block !important;
+        margin-bottom: 24px;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .card {
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
+
+  <!-- ==================== SIDEBAR DESKTOP ==================== -->
+  <aside id="sidebarNav" class="no-print hidden lg:flex flex-col fixed inset-y-0 left-0 w-64 bg-slate-900 text-slate-200 border-r border-slate-800 z-40">
+    <!-- Brand -->
+    <div class="px-5 py-5 border-b border-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-lg shrink-0">
+          R
+        </div>
+        <div class="min-w-0">
+          <p class="font-extrabold text-white text-sm tracking-tight truncate">Racotta VoC</p>
+          <p class="text-[11px] text-slate-400 truncate">Tulungagung • SDGs 9</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Menu Navigasi Sidebar -->
+    <nav class="flex-1 px-3 py-4 space-y-1 text-sm font-medium" aria-label="Menu utama aplikasi">
+      <button type="button" data-nav="beranda" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9.5z"></path>
+        </svg>
+        <span>Beranda</span>
+      </button>
+      <button type="button" data-nav="analisis" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M18 20V10M12 20V4M6 20v-6"></path>
+        </svg>
+        <span>Analisis</span>
+      </button>
+      <button type="button" data-nav="strategi" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 7v5l3 3"></path>
+        </svg>
+        <span>Strategi &amp; SDGs</span>
+      </button>
+      <button type="button" data-nav="lokasi" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z"></path>
+          <circle cx="12" cy="11" r="2.5"></circle>
+        </svg>
+        <span>Lokasi &amp; Pesaing</span>
+      </button>
+      <button type="button" data-nav="ulasan" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M4 6h16M4 12h16M4 18h10"></path>
+        </svg>
+        <span>Data Ulasan</span>
+      </button>
+    </nav>
+
+    <!-- Info Kelompok di Bawah Sidebar -->
+    <div class="p-4 border-t border-slate-800 text-[11px] text-slate-400 leading-relaxed">
+      <p class="font-semibold text-slate-200 mb-0.5">Kelompok 3 • Sains Data 1A</p>
+      <p>UIN SATU Tulungagung (2026)</p>
+      <p class="mt-1 text-amber-400/90 font-medium">Dosen: Galih Pradananta, M.Si.</p>
+    </div>
+  </aside>
+
+  <!-- ==================== WRAPPER KONTEN UTAMA ==================== -->
+  <div id="appContentWrap" class="lg:pl-64 pb-24 lg:pb-8 min-h-screen flex flex-col">
+
+    <!-- TOP APP BAR -->
+    <header class="no-print sticky top-0 z-30 bg-slate-900/95 backdrop-blur text-white border-b border-slate-800">
+      <!-- Progress Bar Scroll -->
+      <div id="scrollProgress" class="h-[3px] w-0 bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500 transition-[width] duration-75 ease-out"></div>
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- Logo ringkas khusus mobile -->
+          <div class="lg:hidden w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-sm shrink-0">
+            R
+          </div>
+          <div class="min-w-0">
+            <h1 id="appBarTitle" class="text-sm sm:text-base font-bold text-white truncate">Beranda</h1>
+            <p class="text-[11px] text-amber-300 font-medium truncate">SDGs 9: Industry, Innovation and Infrastructure</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btnInstallApp" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold transition cursor-pointer" title="Pasang ke layar utama HP atau desktop">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+            </svg>
+            <span id="labelInstallApp" class="hidden sm:inline">Pasang</span>
+          </button>
+          <button id="btnPresentation" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer" title="Mode presentasi layar penuh">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            </svg>
+            <span id="labelPresentation">Presentasi</span>
+          </button>
+          <!-- Toggle Switch Minimalis -->
+          <button
+            id="themeToggle"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="Ganti tema gelap atau terang"
+            title="Ganti tema gelap / terang"
+            class="theme-switch shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+          >
+            <span class="theme-switch-knob"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- KONTEN HALAMAN APLIKASI -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+      <!-- ==================== HALAMAN 1: BERANDA ==================== -->
+      <section id="view-beranda" class="app-view space-y-6">
+        <!-- Hero Beranda -->
+        <div class="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-6 sm:p-8 border border-slate-700/80 shadow-lg">
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div class="space-y-3 max-w-2xl">
+              <span class="inline-flex items-center px-3.5 py-1.5 rounded-full bg-amber-500/20 text-amber-300 text-xs sm:text-sm font-semibold tracking-wide">
+                SDGs 9: Industry, Innovation and Infrastructure
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug">
+                Voice of Customer (VoC): Racotta Coffee Space
+              </h2>
+              <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-slate-300">
+                <span><strong class="text-white">Niche &amp; Kota:</strong> Coffee Shop &amp; Space • Tulungagung</span>
+                <span class="text-slate-600 hidden sm:inline">|</span>
+                <span><strong class="text-white">Periode:</strong> Feb 2026 – Des 2026</span>
+                <span class="text-slate-600 hidden sm:inline">|</span>
+                <span><strong class="text-white">Cakupan:</strong> 50 Review &amp; 1 Objek Utama</span>
+              </div>
+            </div>
+            <div class="bg-white/10 backdrop-blur border border-white/15 rounded-2xl px-5 py-4 text-left md:text-right shrink-0">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Rating Rata-rata</p>
+              <p class="text-3xl sm:text-4xl font-extrabold text-amber-400 mt-1"><span id="kpiAvgRating">4,52</span> <span class="text-sm font-normal text-slate-300">/ 5</span></p>
+              <p class="text-xs text-slate-300 mt-0.5">Median: 5 • Modus: 5 • 90% bintang 4–5</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Catatan Data -->
+        <div id="dataNoticeBanner" class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 rounded-xl px-4 py-3 text-xs leading-relaxed">
+          <strong>Catatan Data:</strong> Angka total (50 ulasan), sentimen keseluruhan (26 Positif, 17 Netral, 7 Negatif), distribusi rating bintang 1–5, dan audit dataset bersumber dari laporan PDF UAS. Sampel tabel berisi 18 ulasan representatif yang bisa langsung diedit di variabel <code class="bg-amber-100 dark:bg-amber-900/60 px-1.5 py-0.5 rounded font-mono">REVIEWS_DATA</code> di VS Code.
+        </div>
+
+        <!-- 4 KPI UTAMA -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Review</p>
+            <p id="kpiTotalReviews" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">50</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">4 teks duplikat ditandai</p>
+          </div>
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 border-l-4 border-l-red-500">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">% Negatif</p>
+            <p id="kpiNegPercent" class="text-3xl font-extrabold text-red-600 dark:text-red-400 mt-2">14,0%</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">7 dari 50 review</p>
+          </div>
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 border-l-4 border-l-amber-500">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Aspek Bermasalah</p>
+            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-2">Pelayanan</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">7 keluhan terkait</p>
+          </div>
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jumlah Pesaing</p>
+            <p id="kpiCompCount" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">0</p>
+            <p id="kpiCompSub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Tambah di menu Lokasi</p>
+          </div>
+        </div>
+
+        <!-- Pintasan Cepat Aplikasi -->
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-3">Akses Cepat Menu</h3>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <button type="button" data-nav="analisis" class="nav-jump card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 p-4 text-left cursor-pointer group">
+              <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mb-2.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"></path></svg>
+              </div>
+              <p class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">Lihat Grafik</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Aspek, sentimen &amp; tren</p>
+            </button>
+
+            <button type="button" data-nav="strategi" class="nav-jump card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 p-4 text-left cursor-pointer group">
+              <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center mb-2.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>
+              </div>
+              <p class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">Simulasi &amp; SDGs</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">What-If &amp; matriks 2×2</p>
+            </button>
+
+            <button type="button" data-nav="lokasi" class="nav-jump card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 p-4 text-left cursor-pointer group">
+              <div class="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center mb-2.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z"></path><circle cx="12" cy="11" r="2.5"></circle></svg>
+              </div>
+              <p class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">Peta &amp; Pesaing</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Lokasi &amp; Google Maps</p>
+            </button>
+
+            <button type="button" data-nav="ulasan" class="nav-jump card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500 p-4 text-left cursor-pointer group">
+              <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center mb-2.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+              </div>
+              <p class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">Data Ulasan</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Filter, cari &amp; detail</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- Ringkasan 3 Keluhan Teratas -->
+        <div class="space-y-3">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Ranking 3 Keluhan Teratas</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <article class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 border-t-4 border-t-red-600 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-xs font-extrabold">#1</span>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300">7 review muncul</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white">Pelayanan &amp; Kecepatan Penyajian</h4>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">Pesanan lambat saat jam ramai &amp; alur ambil pesanan kurang jelas.</p>
+              </div>
+              <blockquote class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs italic text-slate-700 dark:text-slate-300">
+                "Pelayanan perlu diperhatikan lagi, pesanan minuman sempat telat keluar saat kafe sedang ramai."
+              </blockquote>
+            </article>
+
+            <article class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 border-t-4 border-t-amber-500 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-extrabold">#2</span>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">5 review muncul</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white">Suhu &amp; Kenyamanan Area Outdoor</h4>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">Area outdoor panas siang hari &amp; sirkulasi udara perlu dievaluasi.</p>
+              </div>
+              <blockquote class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs italic text-slate-700 dark:text-slate-300">
+                "Tempatnya aesthetic, suasana nyaman banget, tempatnya ada indoor dan outdoor tinggal pilih aja, minus area outdoor panas banget."
+              </blockquote>
+            </article>
+
+            <article class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 border-t-4 border-t-slate-500 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-extrabold">#3</span>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">3 review muncul</span>
+                </div>
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white">Kebersihan &amp; Konsistensi Fasilitas</h4>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">Konsistensi kebersihan toilet, Wi-Fi, colokan listrik, dan parkir.</p>
+              </div>
+              <blockquote class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs italic text-slate-700 dark:text-slate-300">
+                "Makanan enak lagi saranku tolong rasa lbh di perhatikan (krn d su...)"
+              </blockquote>
+            </article>
+          </div>
+        </div>
+
+        <!-- Ringkasan 3 Rekomendasi USP -->
+        <div class="space-y-3">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">3 Rekomendasi USP</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="card p-5 bg-gradient-to-br from-emerald-50/80 to-white dark:from-emerald-950/40 dark:to-slate-900 border border-emerald-200 dark:border-emerald-800/60">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">USP 01 • Kecepatan</p>
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white">Garansi Sajian &le; 15 Menit &amp; Antrean Digital</h4>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">Terapkan QR order &amp; panggilan nomor digital agar alur pengambilan pesanan cepat dan jelas.</p>
+              <p class="mt-3 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-100/80 dark:bg-emerald-900/50 px-2.5 py-1 rounded-lg">Melawan keluhan #1</p>
+            </div>
+            <div class="card p-5 bg-gradient-to-br from-sky-50/80 to-white dark:from-sky-950/40 dark:to-slate-900 border border-sky-200 dark:border-sky-800/60">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-1">USP 02 • Suasana</p>
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white">Outdoor Sejuk Ramah Kerja</h4>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">Kanopi peneduh UV, mist fan, dan sirkulasi udara optimal agar nyaman dipakai siang hari.</p>
+              <p class="mt-3 text-[11px] font-semibold text-sky-800 dark:text-sky-200 bg-sky-100/80 dark:bg-sky-900/50 px-2.5 py-1 rounded-lg">Melawan keluhan #2</p>
+            </div>
+            <div class="card p-5 bg-gradient-to-br from-indigo-50/80 to-white dark:from-indigo-950/40 dark:to-slate-900 border border-indigo-200 dark:border-indigo-800/60">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 mb-1">USP 03 • Fasilitas</p>
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white">Work-Ready Space &amp; Toilet Bersih</h4>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">Checklist kebersihan per jam, stop kontak strategis, Wi-Fi stabil, dan standar resep konsisten.</p>
+              <p class="mt-3 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 bg-indigo-100/80 dark:bg-indigo-900/50 px-2.5 py-1 rounded-lg">Melawan keluhan #3</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HALAMAN 2: ANALISIS (GRAFIK) ==================== -->
+      <section id="view-analisis" class="app-view hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Stacked Bar Aspek -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 lg:col-span-2">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Sentimen Positif vs Negatif per Aspek</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Stacked bar 100% (hijau = positif, merah = negatif)</p>
+              </div>
+              <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold shrink-0">
+                <button id="btnMode6" type="button" class="px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer">6 Aspek</button>
+                <button id="btnMode5" type="button" class="px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">5 Aspek PDF</button>
+              </div>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="aspectBarChart"></canvas>
+            </div>
+            <p id="aspectChartNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-3">
+              Sumbu X: Rasa, Harga, Pelayanan, Kebersihan, Kecepatan, Porsi (dihitung otomatis dari sampel ulasan).
+            </p>
+          </div>
+
+          <!-- Doughnut Sentimen Keseluruhan -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col">
+            <div class="mb-3">
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Proporsi Sentimen</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">50 ulasan pelanggan (Lampiran 6 PDF)</p>
+            </div>
+            <div class="relative h-56 w-full my-auto">
+              <canvas id="sentimentDoughnutChart"></canvas>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+              <div><p class="text-[11px] text-slate-500 dark:text-slate-400">Positif</p><p class="text-sm font-bold text-green-600 dark:text-green-400">26 (52%)</p></div>
+              <div><p class="text-[11px] text-slate-500 dark:text-slate-400">Netral</p><p class="text-sm font-bold text-amber-500 dark:text-amber-400">17 (34%)</p></div>
+              <div><p class="text-[11px] text-slate-500 dark:text-slate-400">Negatif</p><p class="text-sm font-bold text-red-600 dark:text-red-400">7 (14%)</p></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Tren Sentimen Bulanan -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+            <div class="mb-4">
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Tren Sentimen per Bulan (2026)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Periode Februari – Desember 2026 (total 50 ulasan)</p>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="monthlyTrendChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Distribusi Rating 1–5 -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col">
+            <div class="flex items-start justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Distribusi Rating Bintang (1–5)</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Data asli Lampiran 5 PDF (mayoritas bintang 5: 72%)</p>
+              </div>
+              <span class="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 px-2.5 py-1 rounded-full shrink-0">★ 4,52</span>
+            </div>
+            <div class="relative h-64 w-full my-auto">
+              <canvas id="ratingDistChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HALAMAN 3: STRATEGI & SDGs 9 ==================== -->
+      <section id="view-strategi" class="app-view hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Kalkulator What-If -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-4">
+                <div>
+                  <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">Simulasi Prediktif</span>
+                  <h2 class="text-lg font-bold text-slate-900 dark:text-white">Kalkulator Dampak (What-If)</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Estimasi kenaikan rating &amp; penurunan keluhan</p>
+                </div>
+                <button id="btnResetSim" type="button" class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">Reset</button>
+              </div>
+
+              <div class="space-y-4">
+                <div>
+                  <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <label for="sliderService" class="text-slate-700 dark:text-slate-200">Penurunan Keluhan Pelayanan &amp; Kecepatan</label>
+                    <span id="valService" class="text-emerald-600 dark:text-emerald-400 font-bold">50%</span>
+                  </div>
+                  <input id="sliderService" type="range" min="0" max="100" step="10" value="50" class="w-full accent-emerald-600 cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <label for="sliderFacility" class="text-slate-700 dark:text-slate-200">Peningkatan Area Outdoor &amp; Fasilitas</label>
+                    <span id="valFacility" class="text-sky-600 dark:text-sky-400 font-bold">30%</span>
+                  </div>
+                  <input id="sliderFacility" type="range" min="0" max="100" step="10" value="30" class="w-full accent-sky-600 cursor-pointer" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 mt-5">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Rating</p>
+                  <p id="simRating" class="text-xl font-extrabold text-amber-500 mt-0.5">4,65</p>
+                  <p id="simRatingDelta" class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">+0,13 dari 4,52</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">% Negatif</p>
+                  <p id="simNegPct" class="text-xl font-extrabold text-red-600 dark:text-red-400 mt-0.5">8,0%</p>
+                  <p id="simNegDelta" class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">turun 6,0%</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">% Positif</p>
+                  <p id="simPosPct" class="text-xl font-extrabold text-green-600 dark:text-green-400 mt-0.5">58,0%</p>
+                  <p id="simResolved" class="text-[10px] font-semibold text-slate-600 dark:text-slate-300">3/7 pulih</p>
+                </div>
+              </div>
+
+              <div class="mt-4">
+                <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                  <span>Proyeksi Sentimen (50 ulasan)</span>
+                  <span id="simCountLabel">29 Pos • 17 Net • 4 Neg</span>
+                </div>
+                <div class="w-full h-3 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                  <div id="barSimPos" class="bg-green-600 transition-all duration-200" style="width: 58%"></div>
+                  <div id="barSimNet" class="bg-amber-500 transition-all duration-200" style="width: 34%"></div>
+                  <div id="barSimNeg" class="bg-red-600 transition-all duration-200" style="width: 8%"></div>
+                </div>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <em>Asumsi:</em> 7 ulasan negatif terbagi estimasi 4 pelayanan/kecepatan &amp; 3 outdoor/fasilitas; tiap ulasan yang pulih naik +2,2 bintang (maks. 5,00).
+            </p>
+          </div>
+
+          <!-- Matriks Prioritas Aksi 2x2 -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col">
+            <div class="mb-4">
+              <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 mb-1">Rencana Eksekusi</span>
+              <h2 class="text-lg font-bold text-slate-900 dark:text-white">Matriks Prioritas Aksi (2×2)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Impact vs Effort untuk memandu pemilik kafe</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 my-auto">
+              <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300">Quick Wins</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">P1</span>
+                </div>
+                <p class="text-[10px] font-semibold uppercase text-emerald-700/80 dark:text-emerald-400/80 mb-1">Dampak Tinggi • Usaha Rendah</p>
+                <ul class="text-xs text-slate-700 dark:text-slate-200 space-y-1 list-disc list-inside leading-snug">
+                  <li>Checklist kebersihan toilet per jam</li>
+                  <li>SOP takaran resep konsisten</li>
+                  <li>Papan alur ambil pesanan jelas</li>
+                </ul>
+              </div>
+              <div class="rounded-xl border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 p-3.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-extrabold text-blue-800 dark:text-blue-300">Proyek Utama</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200">P2</span>
+                </div>
+                <p class="text-[10px] font-semibold uppercase text-blue-700/80 dark:text-blue-400/80 mb-1">Dampak Tinggi • Usaha Tinggi</p>
+                <ul class="text-xs text-slate-700 dark:text-slate-200 space-y-1 list-disc list-inside leading-snug">
+                  <li>QR order &amp; antrean digital</li>
+                  <li>Kanopi UV &amp; mist fan outdoor</li>
+                  <li>Optimasi stabilitas Wi-Fi</li>
+                </ul>
+              </div>
+              <div class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-extrabold text-amber-800 dark:text-amber-300">Ringan</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">P3</span>
+                </div>
+                <p class="text-[10px] font-semibold uppercase text-amber-700/80 dark:text-amber-400/80 mb-1">Dampak Sedang • Usaha Rendah</p>
+                <ul class="text-xs text-slate-700 dark:text-slate-200 space-y-1 list-disc list-inside leading-snug">
+                  <li>Deskripsi porsi pada buku menu</li>
+                  <li>Paket bundling hemat mahasiswa</li>
+                  <li>Penanda lokasi stop kontak</li>
+                </ul>
+              </div>
+              <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3.5">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-extrabold text-slate-800 dark:text-slate-200">Jangka Panjang</span>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">P4</span>
+                </div>
+                <p class="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Dampak Sedang • Usaha Tinggi</p>
+                <ul class="text-xs text-slate-700 dark:text-slate-200 space-y-1 list-disc list-inside leading-snug">
+                  <li>Perluasan kapasitas indoor/parkir</li>
+                  <li>Monitoring sentimen bulanan</li>
+                  <li>Benchmark kafe kompetitor</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Pemetaan SDGs 9 -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">Keterkaitan Akademik</span>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-4">Pemetaan Target SDGs 9</h2>
+            <div class="space-y-3">
+              <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700">
+                <span class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-xs">9.1</span>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-white">Infrastruktur Andal &amp; Nyaman</h3>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">Evaluasi area outdoor panas, sirkulasi udara, toilet, colokan listrik, dan parkir.</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700">
+                <span class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-xs">9.3</span>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-white">Keputusan Berbasis Data untuk UMKM</h3>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">Pemanfaatan ulasan digital Google Maps untuk mendukung daya saing kafe lokal.</p>
+                </div>
+              </div>
+              <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700">
+                <span class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-xs">9.b</span>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-white">Inovasi Layanan &amp; Digitalisasi</h3>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">Rekomendasi QR order, antrean digital, dan penguatan Wi-Fi bagi pengunjung.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Metodologi & Audit Kualitas Data -->
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 mb-1">Transparansi Sains Data</span>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-4">Metodologi &amp; Audit Kualitas Data</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
+              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                <p class="text-2xl font-extrabold text-slate-900 dark:text-white">50</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Ulasan Berisi</p>
+              </div>
+              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                <p class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">50</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">ID Valid</p>
+              </div>
+              <div class="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3 text-center">
+                <p class="text-2xl font-extrabold text-amber-600 dark:text-amber-400">4</p>
+                <p class="text-[11px] text-amber-800 dark:text-amber-300">Duplikat</p>
+              </div>
+              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                <p class="text-2xl font-extrabold text-slate-900 dark:text-white">0</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Kosong</p>
+              </div>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <div class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-slate-900 dark:bg-slate-700 text-white font-bold flex items-center justify-center text-[11px]">1</span><p class="text-slate-700 dark:text-slate-300"><strong>Pengumpulan:</strong> 50 ulasan Google Maps tanpa identitas pribadi reviewer.</p></div>
+              <div class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-slate-900 dark:bg-slate-700 text-white font-bold flex items-center justify-center text-[11px]">2</span><p class="text-slate-700 dark:text-slate-300"><strong>Pembersihan:</strong> Baris kosong dihapus; 4 teks sama ditandai untuk verifikasi manual.</p></div>
+              <div class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-slate-900 dark:bg-slate-700 text-white font-bold flex items-center justify-center text-[11px]">3</span><p class="text-slate-700 dark:text-slate-300"><strong>Pengodean:</strong> Penyeragaman istilah aspek &amp; pelabelan sentimen awal.</p></div>
+              <div class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-slate-900 dark:bg-slate-700 text-white font-bold flex items-center justify-center text-[11px]">4</span><p class="text-slate-700 dark:text-slate-300"><strong>Visualisasi:</strong> Penyajian interaktif melalui aplikasi web VoC.</p></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HALAMAN 4: LOKASI & PESAING ==================== -->
+      <section id="view-lokasi" class="app-view hidden space-y-6">
+        <!-- Peta Interaktif -->
+        <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900 dark:text-white">Lokasi Objek Kajian</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Jl. KH Agus Salim No.30, Kenayan, Kec. Tulungagung, Jawa Timur 66212</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold shrink-0">
+              <button id="btnMapStreet" type="button" class="px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer">Peta</button>
+              <button id="btnMapSat" type="button" class="px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">Satelit</button>
+            </div>
+          </div>
+          <div id="locationMap" class="w-full h-80 sm:h-96 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"></div>
+          <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span class="text-slate-500 dark:text-slate-400 font-mono">GPS: -8.0597002, 111.9028672</span>
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=-8.0597002,111.9028672"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z"></path><circle cx="12" cy="11" r="2.5"></circle></svg>
+              Buka di Google Maps
+            </a>
+          </div>
+        </div>
+
+        <!-- Perbandingan Kompetitor -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Tambah Data Pesaing</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Masukkan ringkasan ulasan kafe pesaing di Tulungagung.</p>
+            <form id="compForm" class="space-y-3 text-sm">
+              <div>
+                <label for="compName" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Nama Kafe Pesaing</label>
+                <input id="compName" type="text" required placeholder="Nama kafe di Tulungagung" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="compReviews" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Jumlah Review</label>
+                  <input id="compReviews" type="number" min="1" required placeholder="50" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+                <div>
+                  <label for="compRating" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Rating</label>
+                  <input id="compRating" type="number" step="0.01" min="1" max="5" required placeholder="4.40" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="compPosPct" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">% Positif</label>
+                  <input id="compPosPct" type="number" min="0" max="100" required placeholder="50" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+                <div>
+                  <label for="compNegPct" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">% Negatif</label>
+                  <input id="compNegPct" type="number" min="0" max="100" required placeholder="15" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+              </div>
+              <button type="submit" class="w-full px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-600 text-white dark:text-slate-950 font-semibold transition cursor-pointer">
+                Tambahkan Pesaing
+              </button>
+            </form>
+          </div>
+
+          <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 lg:col-span-2 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">Perbandingan Sentimen Kompetitor</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Racotta Coffee Space vs pesaing yang ditambahkan</p>
+              </div>
+              <button id="btnClearComp" type="button" class="hidden text-xs font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer">Hapus Semua</button>
+            </div>
+            <div class="relative h-56 w-full mb-4">
+              <canvas id="compChart"></canvas>
+            </div>
+            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-xs text-left">
+                <thead class="bg-slate-50 dark:bg-slate-800/80 uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  <tr>
+                    <th class="px-3 py-2.5">Nama Usaha</th>
+                    <th class="px-3 py-2.5 text-center">Review</th>
+                    <th class="px-3 py-2.5 text-center">Rating</th>
+                    <th class="px-3 py-2.5 text-center">% Positif</th>
+                    <th class="px-3 py-2.5 text-center">% Negatif</th>
+                    <th class="px-3 py-2.5 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="compTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HALAMAN 5: DATA ULASAN ==================== -->
+      <section id="view-ulasan" class="app-view hidden">
+        <div class="card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
+          <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4 mb-5">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Sampel Data Ulasan Pelanggan</h2>
+              <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                Menampilkan <strong id="visibleCount" class="text-slate-900 dark:text-white">18</strong> dari <span id="totalCount">18</span> ulasan • Klik baris untuk detail
+              </p>
+            </div>
+            <div class="flex flex-col sm:flex-row flex-wrap gap-3">
+              <div>
+                <label for="filterAspek" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Filter Aspek</label>
+                <select id="filterAspek" class="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Semua">Semua Aspek</option>
+                  <option value="Rasa">Rasa</option>
+                  <option value="Harga">Harga</option>
+                  <option value="Pelayanan">Pelayanan</option>
+                  <option value="Kebersihan">Kebersihan</option>
+                  <option value="Kecepatan">Kecepatan</option>
+                  <option value="Porsi">Porsi</option>
+                </select>
+              </div>
+              <div>
+                <label for="filterSentimen" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Filter Sentimen</label>
+                <select id="filterSentimen" class="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Semua">Semua Sentimen</option>
+                  <option value="Positif">Positif</option>
+                  <option value="Netral">Netral</option>
+                  <option value="Negatif">Negatif</option>
+                </select>
+              </div>
+              <div>
+                <label for="sortRating" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Urutkan Rating</label>
+                <select id="sortRating" class="w-full sm:w-40 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="default">Urutan Asli</option>
+                  <option value="desc">Tertinggi → Terendah</option>
+                  <option value="asc">Terendah → Tertinggi</option>
+                </select>
+              </div>
+              <div class="flex-1 sm:flex-none">
+                <label for="searchBox" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Cari Teks</label>
+                <input id="searchBox" type="text" placeholder='Contoh: "telat"...' class="w-full sm:w-48 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div class="flex items-end">
+                <button id="btnReset" type="button" class="w-full sm:w-auto px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-sm text-left">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">Nama Usaha</th>
+                  <th class="px-4 py-3 min-w-[260px]">Teks Review</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Aspek</th>
+                  <th class="px-4 py-3 whitespace-nowrap">Sentimen</th>
+                  <th class="px-4 py-3 text-center whitespace-nowrap">Rating</th>
+                </tr>
+              </thead>
+              <tbody id="reviewsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900"></tbody>
+            </table>
+          </div>
+          <div id="emptyState" class="hidden text-center py-10 text-sm text-slate-500 dark:text-slate-400">
+            Tidak ada ulasan yang cocok dengan filter atau kata kunci pencarian tersebut.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-900 text-slate-300 mt-auto border-t border-slate-800">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 text-xs leading-relaxed">
+        <div>
+          <h3 class="text-white font-bold text-sm mb-1.5">Mata Kuliah &amp; SDG</h3>
+          <p>Konsep Sustainable Development Goals (SDGs)</p>
+          <p class="mt-1 text-amber-300 font-medium">SDGs 9 – Industry, Innovation and Infrastructure</p>
+          <p class="mt-1 text-slate-400">Sains Data – 1A, FTIK, UIN SATU Tulungagung (2026)</p>
+        </div>
+        <div>
+          <h3 class="text-white font-bold text-sm mb-1.5">Nama Kelompok</h3>
+          <p class="font-semibold text-slate-100 mb-0.5">Kelompok 3 :</p>
+          <ol class="space-y-0.5 text-slate-300 list-decimal list-inside">
+            <li>AHMAD HAMDAN RAMADHANI (1860215263013)</li>
+            <li>INTAJUL KHUSNIYAH (1860215262005)</li>
+            <li>LION BRILIAN TOMBAK PERDAMAIAN (1860215262007)</li>
+          </ol>
+        </div>
+        <div>
+          <h3 class="text-white font-bold text-sm mb-1.5">Dosen Pengampu</h3>
+          <p class="text-slate-100 font-medium">Galih Pradananta, M.Si.</p>
+        </div>
+        <div>
+          <h3 class="text-white font-bold text-sm mb-1.5">Sumber Data</h3>
+          <p>Ulasan pelanggan Google Maps — Racotta Coffee Space, Jl. KH Agus Salim No.30, Kenayan, Tulungagung (50 ulasan).</p>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== BOTTOM NAVIGATION MOBILE ==================== -->
+  <nav id="mobileBottomNav" class="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-1 py-1.5">
+    <div class="grid grid-cols-5 gap-1">
+      <button type="button" data-nav="beranda" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold transition cursor-pointer">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9.5z"></path></svg>
+        <span>Beranda</span>
+      </button>
+      <button type="button" data-nav="analisis" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold transition cursor-pointer">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"></path></svg>
+        <span>Analisis</span>
+      </button>
+      <button type="button" data-nav="strategi" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold transition cursor-pointer">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>
+        <span>Strategi</span>
+      </button>
+      <button type="button" data-nav="lokasi" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold transition cursor-pointer">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z"></path><circle cx="12" cy="11" r="2.5"></circle></svg>
+        <span>Lokasi</span>
+      </button>
+      <button type="button" data-nav="ulasan" class="mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold transition cursor-pointer">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+        <span>Ulasan</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL DETAIL REVIEW ==================== -->
+  <div id="reviewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h3 id="modalTitle" class="text-base font-bold text-slate-900 dark:text-white">Detail Ulasan Pelanggan</h3>
+          <p id="modalUsaha" class="text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
+        <button id="btnCloseModal" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer" aria-label="Tutup modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="modalRating" class="text-amber-500 text-sm font-bold"></span>
+          <span id="modalAspek" class="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium"></span>
+          <span id="modalSentimen" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+        </div>
+        <blockquote id="modalTeks" class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-xl p-4 italic"></blockquote>
+        <div class="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 p-3.5">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-1">Saran Tindak Lanjut</p>
+          <p id="modalSaran" class="text-xs text-amber-950 dark:text-amber-100 leading-relaxed"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL PANDUAN PASANG APLIKASI ==================== -->
+  <div id="installModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h3 id="installModalTitle" class="text-base font-bold text-slate-900 dark:text-white">Pasang Racotta VoC</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Tambahkan ke layar utama agar terbuka layar penuh</p>
+        </div>
+        <button id="btnCloseInstallModal" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer" aria-label="Tutup panduan">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs leading-relaxed">
+        <div class="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-3.5">
+          <p class="font-bold text-emerald-800 dark:text-emerald-300 mb-1">Android (Chrome / Edge)</p>
+          <ol class="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-200">
+            <li>Ketuk ikon titik tiga (<strong>⋮</strong>) di pojok kanan atas browser.</li>
+            <li>Pilih <strong>Tambahkan ke layar utama</strong> atau <strong>Instal aplikasi</strong>.</li>
+          </ol>
+        </div>
+        <div class="rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 p-3.5">
+          <p class="font-bold text-sky-800 dark:text-sky-300 mb-1">iPhone / iPad (Safari)</p>
+          <ol class="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-200">
+            <li>Ketuk ikon <strong>Bagikan</strong> di bagian bawah layar.</li>
+            <li>Gulir dan pilih <strong>Tambah ke Layar Utama</strong>, lalu ketuk <strong>Tambah</strong>.</li>
+          </ol>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          <em>Catatan:</em> Instalasi otomatis satu klik aktif saat halaman dibuka melalui tautan HTTPS GitHub Pages (<code class="font-mono">https://...</code>).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="no-print fixed bottom-20 lg:bottom-5 left-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-lg"></div>
+
+  <script>
+    // =========================================================
+    // 1. DATA SAMPEL ULASAN (Bisa diedit langsung di VS Code)
+    // =========================================================
+    const REVIEWS_DATA = [
+      { usaha: "Racotta Coffee Space", teks: "Tempatnya aesthetic, suasana nyaman banget, tempatnya ada indoor dan outdoor tinggal pilih aja, minus area outdoor panas banget.", aspek: "Kebersihan", sentimen: "Netral", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Tempatnya keliatan cute dari luar, dan ga mengecewakan sama sekali. Service karyawannya oke banget, makanannya enak untuk harga standar coffeeshop.", aspek: "Pelayanan", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Makanan minuman enak enakk .. ada wifi, tempat nyaman, pegawai ramah, toilet bersih, aesthetic dan nyaman sekali tempatnya buat foto-foto.", aspek: "Rasa", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Tempat semakin bagus dan pelayanan semakin improve, makanan dan minuman semakin variatif membikin jadi kalap ingin mencicipi semua menu.", aspek: "Pelayanan", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Cafe yang sangat recommended kalau di Tulungagung. Karena makanannya murah poll dan enak serta minumannya variatif.", aspek: "Harga", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Suasana kafe bersih, nyaman, ada musik dan colokan listrik. Parkir lumayan luas buat mobil juga.", aspek: "Kebersihan", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Tempatnya nyaman bangettttt! Staffnya juga ramah, makanan sama minumannya ga ada yang gagal.", aspek: "Pelayanan", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Love banget sama Racotta tempatnya estetik, nyaman banget, apalagi sama chicken katsu curry nya.", aspek: "Rasa", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Makanan enak lagi, saranku tolong rasa lebih diperhatikan agar konsisten.", aspek: "Rasa", sentimen: "Netral", rating: 4 },
+      { usaha: "Racotta Coffee Space", teks: "Tempatnya nyaman, makanannya cukup enak, harganya juga terjangkau untuk kantong mahasiswa.", aspek: "Harga", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Dari depan emang keliatan kecil, tapi di dalem masih banyak spot bisa diexplore. Porsi makan cukup pas, pesan kopi aren kurang manis buatku.", aspek: "Porsi", sentimen: "Netral", rating: 4 },
+      { usaha: "Racotta Coffee Space", teks: "Pesanan minuman sempat telat keluar saat kafe sedang ramai pengunjung di akhir pekan.", aspek: "Kecepatan", sentimen: "Negatif", rating: 2 },
+      { usaha: "Racotta Coffee Space", teks: "Menunggu makanan agak lama dan sempat telat dari perkiraan awal, semoga alur dapur dipercepat.", aspek: "Kecepatan", sentimen: "Negatif", rating: 1 },
+      { usaha: "Racotta Coffee Space", teks: "Porsi chicken katsu pas dan mengenyangkan, penyajian rapi serta hangat.", aspek: "Porsi", sentimen: "Positif", rating: 5 },
+      { usaha: "Racotta Coffee Space", teks: "Saat jam sibuk pelayanan terasa kurang cepat dan meja outdoor agak lama dibersihkan.", aspek: "Kecepatan", sentimen: "Negatif", rating: 3 },
+      { usaha: "Racotta Coffee Space", teks: "Harga menu masih wajar dibandingkan kafe lain di sekitar pusat kota Tulungagung.", aspek: "Harga", sentimen: "Netral", rating: 4 },
+      { usaha: "Racotta Coffee Space", teks: "Toilet sempat kurang bersih pas malam minggu ramai, mungkin perlu jadwal cek rutin.", aspek: "Kebersihan", sentimen: "Negatif", rating: 2 },
+      { usaha: "Racotta Coffee Space", teks: "Porsi kentang gorengnya terasa agak sedikit dibanding harganya, tapi rasanya masih enak.", aspek: "Porsi", sentimen: "Negatif", rating: 3 }
+    ];
+
+    // Helper global
+    const toast = document.getElementById("toast");
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      setTimeout(() => toast.classList.add("hidden"), 2500);
+    }
+    function escapeHtml(text) {
+      return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+    function getSentimentBadgeClass(sentimen) {
+      if (sentimen === "Positif") return "badge-positif";
+      if (sentimen === "Negatif") return "badge-negatif";
+      return "badge-netral";
+    }
+    function renderStars(rating) {
+      return "★".repeat(rating) + "☆".repeat(5 - rating);
+    }
+
+    // Deklarasi chart agar aman saat applyTheme() berjalan pertama kali
+    let aspectBarChart = null;
+    let sentimentDoughnutChart = null;
+    let monthlyTrendChart = null;
+    let ratingDistChart = null;
+    let compChart = null;
+    let map = null;
+    let currentMapLayerType = "street";
+
+    function getChartPalette() {
+      const isDark = document.documentElement.classList.contains("dark");
+      return {
+        text: isDark ? "#cbd5e1" : "#334155",
+        grid: isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(15, 23, 42, 0.08)",
+        border: isDark ? "#0f172a" : "#ffffff"
+      };
+    }
+
+    // =========================================================
+    // 2. SISTEM NAVIGASI APLIKASI (SPA ROUTER)
+    // =========================================================
+    const VIEW_TITLES = {
+      beranda: "Beranda",
+      analisis: "Analisis Grafik",
+      strategi: "Strategi & SDGs 9",
+      lokasi: "Lokasi & Pesaing",
+      ulasan: "Data Ulasan"
+    };
+    const appBarTitle = document.getElementById("appBarTitle");
+
+    function navigateTo(viewName) {
+      if (!VIEW_TITLES[viewName]) viewName = "beranda";
+      document.querySelectorAll(".app-view").forEach((sec) => {
+        sec.classList.toggle("hidden", sec.id !== `view-${viewName}`);
+      });
+      appBarTitle.textContent = VIEW_TITLES[viewName];
+
+      // Update active state sidebar desktop
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        const active = btn.getAttribute("data-nav") === viewName;
+        btn.className = active
+          ? "nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold transition cursor-pointer"
+          : "nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer";
+      });
+
+      // Update active state bottom nav mobile
+      document.querySelectorAll(".mnav-btn").forEach((btn) => {
+        const active = btn.getAttribute("data-nav") === viewName;
+        btn.className = active
+          ? "mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 transition cursor-pointer"
+          : "mnav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer";
+      });
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (viewName === "analisis") {
+        setTimeout(() => {
+          if (aspectBarChart) aspectBarChart.resize();
+          if (sentimentDoughnutChart) sentimentDoughnutChart.resize();
+          if (monthlyTrendChart) monthlyTrendChart.resize();
+          if (ratingDistChart) ratingDistChart.resize();
+        }, 60);
+      }
+      if (viewName === "lokasi") {
+        setTimeout(() => {
+          if (map) map.invalidateSize();
+          if (compChart) compChart.resize();
+        }, 120);
+      }
+    }
+
+    document.querySelectorAll("[data-nav]").forEach((el) => {
+      el.addEventListener("click", () => navigateTo(el.getAttribute("data-nav")));
+    });
+
+    // =========================================================
+    // 3. CHARTS (ASPEK, DOUGHNUT, TREN, RATING)
+    // =========================================================
+    function computeSixAspectCounts() {
+      const labels = ["Rasa", "Harga", "Pelayanan", "Kebersihan", "Kecepatan", "Porsi"];
+      return {
+        labels,
+        positifCounts: labels.map((a) => REVIEWS_DATA.filter((r) => r.aspek === a && r.sentimen === "Positif").length),
+        negatifCounts: labels.map((a) => REVIEWS_DATA.filter((r) => r.aspek === a && r.sentimen === "Negatif").length),
+        note: "Sumbu X: Rasa, Harga, Pelayanan, Kebersihan, Kecepatan, Porsi (dihitung otomatis dari sampel ulasan)."
+      };
+    }
+
+    const ASPECT_MODES = {
+      six: computeSixAspectCounts(),
+      five: {
+        labels: ["Suasana/Tempat", "Produk", "Pelayanan", "Fasilitas", "Harga"],
+        positifCounts: [23, 22, 19, 8, 7],
+        negatifCounts: [5, 5, 7, 3, 3],
+        note: "Sumbu X: 5 Aspek Asli PDF (Suasana/Tempat, Produk, Pelayanan, Fasilitas, Harga) berdasarkan Gambar 8.5 halaman 15."
+      }
+    };
+
+    function toPercentages(posArr, negArr) {
+      const posPct = [], negPct = [];
+      for (let i = 0; i < posArr.length; i++) {
+        const total = posArr[i] + negArr[i];
+        if (total === 0) {
+          posPct.push(0); negPct.push(0);
+        } else {
+          const p = Math.round((posArr[i] / total) * 100);
+          posPct.push(p); negPct.push(100 - p);
+        }
+      }
+      return { posPct, negPct };
+    }
+
+    const initPct = toPercentages(ASPECT_MODES.six.positifCounts, ASPECT_MODES.six.negatifCounts);
+    aspectBarChart = new Chart(document.getElementById("aspectBarChart").getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: ASPECT_MODES.six.labels,
+        datasets: [
+          { label: "Positif (%)", data: initPct.posPct, backgroundColor: "#16a34a", borderRadius: 4, barPercentage: 0.65 },
+          { label: "Negatif (%)", data: initPct.negPct, backgroundColor: "#dc2626", borderRadius: 4, barPercentage: 0.65 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true, grid: { display: false }, ticks: { color: getChartPalette().text } },
+          y: { stacked: true, min: 0, max: 100, grid: { color: getChartPalette().grid }, ticks: { color: getChartPalette().text, callback: (v) => v + "%" } }
+        },
+        plugins: {
+          legend: { position: "top", align: "end", labels: { color: getChartPalette().text } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y}%` } }
+        }
+      }
+    });
+
+    const btnMode6 = document.getElementById("btnMode6");
+    const btnMode5 = document.getElementById("btnMode5");
+    const aspectChartNote = document.getElementById("aspectChartNote");
+
+    function setAspectMode(modeKey) {
+      const m = ASPECT_MODES[modeKey];
+      const { posPct, negPct } = toPercentages(m.positifCounts, m.negatifCounts);
+      aspectBarChart.data.labels = m.labels;
+      aspectBarChart.data.datasets[0].data = posPct;
+      aspectBarChart.data.datasets[1].data = negPct;
+      aspectBarChart.update();
+      aspectChartNote.textContent = m.note;
+      if (modeKey === "six") {
+        btnMode6.className = "px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer";
+        btnMode5.className = "px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer";
+      } else {
+        btnMode5.className = "px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer";
+        btnMode6.className = "px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer";
+      }
+    }
+    btnMode6.addEventListener("click", () => setAspectMode("six"));
+    btnMode5.addEventListener("click", () => setAspectMode("five"));
+
+    sentimentDoughnutChart = new Chart(document.getElementById("sentimentDoughnutChart").getContext("2d"), {
+      type: "doughnut",
+      data: {
+        labels: ["Positif", "Netral", "Negatif"],
+        datasets: [{ data: [26, 17, 7], backgroundColor: ["#16a34a", "#f59e0b", "#dc2626"], borderWidth: 2, borderColor: getChartPalette().border }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: {
+          legend: { position: "bottom", labels: { color: getChartPalette().text } },
+          tooltip: { callbacks: { label: (c) => `${c.label}: ${c.parsed} ulasan (${((c.parsed / 50) * 100).toFixed(1)}%)` } }
+        }
+      }
+    });
+
+    monthlyTrendChart = new Chart(document.getElementById("monthlyTrendChart").getContext("2d"), {
+      type: "line",
+      data: {
+        labels: ["Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
+        datasets: [
+          { label: "Positif", data: [1, 1, 2, 2, 3, 3, 2, 3, 3, 2, 4], borderColor: "#16a34a", backgroundColor: "rgba(22, 163, 74, 0.12)", tension: 0.35, fill: true, pointRadius: 4 },
+          { label: "Netral", data: [1, 1, 1, 2, 1, 3, 1, 1, 2, 2, 2], borderColor: "#f59e0b", tension: 0.35, fill: false, pointRadius: 4 },
+          { label: "Negatif", data: [0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1], borderColor: "#dc2626", tension: 0.35, fill: false, pointRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { grid: { color: getChartPalette().grid }, ticks: { color: getChartPalette().text } },
+          y: { beginAtZero: true, grid: { color: getChartPalette().grid }, ticks: { stepSize: 1, color: getChartPalette().text } }
+        },
+        plugins: { legend: { position: "top", align: "end", labels: { color: getChartPalette().text } } }
+      }
+    });
+
+    ratingDistChart = new Chart(document.getElementById("ratingDistChart").getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: ["1★", "2★", "3★", "4★", "5★"],
+        datasets: [{ label: "Jumlah Ulasan", data: [2, 1, 2, 9, 36], backgroundColor: ["#dc2626", "#ea580c", "#f59e0b", "#65a30d", "#16a34a"], borderRadius: 6, barPercentage: 0.6 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false }, ticks: { color: getChartPalette().text } },
+          y: { beginAtZero: true, grid: { color: getChartPalette().grid }, ticks: { color: getChartPalette().text } }
+        },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.parsed.y} ulasan (${((c.parsed.y / 50) * 100).toFixed(1)}%)` } } }
+      }
+    });
+
+    // =========================================================
+    // 4. PETA LEAFLET (ARCGIS) & PERBANDINGAN KOMPETITOR
+    // =========================================================
+    const RACOTTA_COORDS = [-8.0597002, 111.9028672];
+    map = L.map("locationMap", { scrollWheelZoom: false }).setView(RACOTTA_COORDS, 16);
+    const streetLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Tiles &copy; Esri" });
+    const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Tiles &copy; Esri" });
+    streetLayer.addTo(map);
+    L.marker(RACOTTA_COORDS).addTo(map).bindPopup(
+      `<div style="min-width:190px;line-height:1.45;">
+        <strong style="font-size:13px;color:#0f172a;">Racotta Coffee Space</strong><br/>
+        <span style="font-size:11px;color:#475569;">Jl. KH Agus Salim No.30, Kenayan, Tulungagung</span><br/>
+        <span style="font-size:11px;color:#d97706;font-weight:700;">★ 4,52 / 5 (50 ulasan)</span><br/>
+        <a href="https://www.google.com/maps/search/?api=1&query=-8.0597002,111.9028672" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-size:11px;font-weight:600;color:#2563eb;text-decoration:underline;">Petunjuk Arah Google Maps &rarr;</a>
+      </div>`
+    ).openPopup();
+
+    function syncMapTheme() {
+      const pane = map ? map.getPane("tilePane") : null;
+      if (!pane) return;
+      pane.classList.toggle("street-dark", document.documentElement.classList.contains("dark") && currentMapLayerType === "street");
+    }
+
+    const btnMapStreet = document.getElementById("btnMapStreet");
+    const btnMapSat = document.getElementById("btnMapSat");
+    btnMapStreet.addEventListener("click", () => {
+      currentMapLayerType = "street";
+      if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+      if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+      btnMapStreet.className = "px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer";
+      btnMapSat.className = "px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer";
+      syncMapTheme();
+    });
+    btnMapSat.addEventListener("click", () => {
+      currentMapLayerType = "sat";
+      if (map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
+      if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+      btnMapSat.className = "px-3 py-1.5 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition cursor-pointer";
+      btnMapStreet.className = "px-3 py-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer";
+      syncMapTheme();
+    });
+
+    // Kompetitor
+    const RACOTTA_BASE = { name: "Racotta Coffee Space", reviews: 50, rating: 4.52, posPct: 52, negPct: 14, isPrimary: true };
+    let competitors = [];
+    compChart = new Chart(document.getElementById("compChart").getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: [RACOTTA_BASE.name],
+        datasets: [
+          { label: "Positif (%)", data: [RACOTTA_BASE.posPct], backgroundColor: "#16a34a", borderRadius: 6, barPercentage: 0.5 },
+          { label: "Negatif (%)", data: [RACOTTA_BASE.negPct], backgroundColor: "#dc2626", borderRadius: 6, barPercentage: 0.5 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false }, ticks: { color: getChartPalette().text } },
+          y: { beginAtZero: true, max: 100, grid: { color: getChartPalette().grid }, ticks: { color: getChartPalette().text, callback: (v) => v + "%" } }
+        },
+        plugins: { legend: { position: "top", align: "end", labels: { color: getChartPalette().text } } }
+      }
+    });
+
+    const compForm = document.getElementById("compForm");
+    const compTableBody = document.getElementById("compTableBody");
+    const btnClearComp = document.getElementById("btnClearComp");
+    const kpiCompCount = document.getElementById("kpiCompCount");
+    const kpiCompSub = document.getElementById("kpiCompSub");
+
+    function renderCompetitors() {
+      const all = [RACOTTA_BASE, ...competitors];
+      kpiCompCount.textContent = competitors.length;
+      kpiCompSub.textContent = competitors.length === 0 ? "Tambah di menu Lokasi" : `${competitors.length} pesaing aktif`;
+      btnClearComp.classList.toggle("hidden", competitors.length === 0);
+      compChart.data.labels = all.map((c) => c.name);
+      compChart.data.datasets[0].data = all.map((c) => c.posPct);
+      compChart.data.datasets[1].data = all.map((c) => c.negPct);
+      compChart.update();
+
+      compTableBody.innerHTML = all.map((c, idx) => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+          <td class="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(c.name)}</td>
+          <td class="px-3 py-2.5 text-center">${c.reviews}</td>
+          <td class="px-3 py-2.5 text-center font-semibold text-amber-600 dark:text-amber-400">★ ${Number(c.rating).toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-center font-semibold text-green-600 dark:text-green-400">${c.posPct}%</td>
+          <td class="px-3 py-2.5 text-center font-semibold text-red-600 dark:text-red-400">${c.negPct}%</td>
+          <td class="px-3 py-2.5 text-center">${c.isPrimary ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-semibold text-[10px]">Utama</span>' : `<button type="button" data-rm="${idx - 1}" class="btn-rm-comp text-red-600 dark:text-red-400 font-semibold hover:underline cursor-pointer">Hapus</button>`}</td>
+        </tr>
+      `).join("");
+
+      compTableBody.querySelectorAll(".btn-rm-comp").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          competitors.splice(parseInt(btn.getAttribute("data-rm"), 10), 1);
+          renderCompetitors();
+        });
+      });
+    }
+
+    compForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("compName").value.trim();
+      const reviews = parseInt(document.getElementById("compReviews").value, 10) || 1;
+      const rating = Math.min(5, Math.max(1, parseFloat(document.getElementById("compRating").value) || 4));
+      const posPct = Math.min(100, Math.max(0, parseInt(document.getElementById("compPosPct").value, 10) || 0));
+      const negPct = Math.min(100, Math.max(0, parseInt(document.getElementById("compNegPct").value, 10) || 0));
+      if (!name) return;
+      competitors.push({ name, reviews, rating, posPct, negPct, isPrimary: false });
+      compForm.reset();
+      renderCompetitors();
+      showToast(`${name} ditambahkan.`);
+    });
+    btnClearComp.addEventListener("click", () => {
+      competitors = [];
+      renderCompetitors();
+      showToast("Data pesaing dibersihkan.");
+    });
+
+    // =========================================================
+    // 5. TABEL ULASAN + MODAL DETAIL
+    // =========================================================
+    const filterAspek = document.getElementById("filterAspek");
+    const filterSentimen = document.getElementById("filterSentimen");
+    const sortRating = document.getElementById("sortRating");
+    const searchBox = document.getElementById("searchBox");
+    const btnReset = document.getElementById("btnReset");
+    const reviewsTableBody = document.getElementById("reviewsTableBody");
+    const emptyState = document.getElementById("emptyState");
+    const visibleCount = document.getElementById("visibleCount");
+    const totalCount = document.getElementById("totalCount");
+    totalCount.textContent = REVIEWS_DATA.length;
+
+    const reviewModal = document.getElementById("reviewModal");
+    function buildFollowUpAdvice(row) {
+      if (row.sentimen === "Positif") return `Pertahankan standar pada aspek ${row.aspek} dan jadikan kekuatan promosi utama di Google Maps.`;
+      const mapAdvice = {
+        Kecepatan: "Evaluasi antrean saat jam ramai dan terapkan nomor panggilan digital dengan target <= 15 menit.",
+        Pelayanan: "Briefing layanan rutin dan perjelas papan alur pemesanan serta pengambilan.",
+        Kebersihan: "Terapkan checklist kebersihan per jam dan tambah peneduh di area outdoor.",
+        Rasa: "Standarisasi takaran resep agar cita rasa konsisten setiap kunjungan.",
+        Harga: "Pertahankan paket bundling hemat agar tetap kompetitif bagi mahasiswa.",
+        Porsi: "Tinjau keseimbangan ukuran porsi atau perjelas deskripsi porsi di menu."
+      };
+      return mapAdvice[row.aspek] || "Tindak lanjuti masukan ini sebagai bagian dari evaluasi rutin.";
+    }
+    function openReviewModal(row) {
+      document.getElementById("modalUsaha").textContent = row.usaha;
+      document.getElementById("modalRating").textContent = `${renderStars(row.rating)} (${row.rating}/5)`;
+      document.getElementById("modalAspek").textContent = row.aspek;
+      const ms = document.getElementById("modalSentimen");
+      ms.textContent = row.sentimen;
+      ms.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getSentimentBadgeClass(row.sentimen)}`;
+      document.getElementById("modalTeks").textContent = `"${row.teks}"`;
+      document.getElementById("modalSaran").textContent = buildFollowUpAdvice(row);
+      reviewModal.classList.remove("hidden");
+    }
+    function closeReviewModal() { reviewModal.classList.add("hidden"); }
+    document.getElementById("btnCloseModal").addEventListener("click", closeReviewModal);
+    reviewModal.addEventListener("click", (e) => { if (e.target === reviewModal) closeReviewModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeReviewModal(); });
+
+    function renderTable() {
+      const a = filterAspek.value, s = filterSentimen.value, sr = sortRating.value, q = searchBox.value.trim().toLowerCase();
+      const filtered = REVIEWS_DATA.filter((row) =>
+        (a === "Semua" || row.aspek === a) &&
+        (s === "Semua" || row.sentimen === s) &&
+        (!q || row.teks.toLowerCase().includes(q) || row.usaha.toLowerCase().includes(q) || row.aspek.toLowerCase().includes(q))
+      );
+      if (sr === "desc") filtered.sort((x, y) => y.rating - x.rating);
+      else if (sr === "asc") filtered.sort((x, y) => x.rating - y.rating);
+
+      visibleCount.textContent = filtered.length;
+      if (filtered.length === 0) {
+        reviewsTableBody.innerHTML = "";
+        emptyState.classList.remove("hidden");
+        return;
+      }
+      emptyState.classList.add("hidden");
+      reviewsTableBody.innerHTML = filtered.map((row, idx) => `
+        <tr data-row-idx="${idx}" class="review-row cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+          <td class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(row.usaha)}</td>
+          <td class="px-4 py-3 text-slate-700 dark:text-slate-300 leading-relaxed">${escapeHtml(row.teks)}</td>
+          <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium">${escapeHtml(row.aspek)}</span></td>
+          <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${getSentimentBadgeClass(row.sentimen)}">${escapeHtml(row.sentimen)}</span></td>
+          <td class="px-4 py-3 text-center whitespace-nowrap"><span class="text-amber-500 text-sm">${renderStars(row.rating)}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">${row.rating}/5</span></td>
+        </tr>
+      `).join("");
+      reviewsTableBody.querySelectorAll(".review-row").forEach((tr) => {
+        tr.addEventListener("click", () => {
+          const i = parseInt(tr.getAttribute("data-row-idx"), 10);
+          if (filtered[i]) openReviewModal(filtered[i]);
+        });
+      });
+    }
+
+    filterAspek.addEventListener("change", renderTable);
+    filterSentimen.addEventListener("change", renderTable);
+    sortRating.addEventListener("change", renderTable);
+    searchBox.addEventListener("input", renderTable);
+    btnReset.addEventListener("click", () => {
+      filterAspek.value = "Semua"; filterSentimen.value = "Semua"; sortRating.value = "default"; searchBox.value = "";
+      renderTable();
+    });
+
+    // =========================================================
+    // 6. KALKULATOR WHAT-IF
+    // =========================================================
+    const sliderService = document.getElementById("sliderService");
+    const sliderFacility = document.getElementById("sliderFacility");
+    function updateSimulation() {
+      const s1 = parseInt(sliderService.value, 10) / 100;
+      const s2 = parseInt(sliderFacility.value, 10) / 100;
+      document.getElementById("valService").textContent = `${sliderService.value}%`;
+      document.getElementById("valFacility").textContent = `${sliderFacility.value}%`;
+      const resolved = Math.min(7, Math.round(4 * s1 + 3 * s2));
+      const newPos = 26 + resolved, newNeg = 7 - resolved;
+      const newAvg = Math.min(5, (226 + resolved * 2.2) / 50);
+      const posPct = (newPos / 50) * 100, negPct = (newNeg / 50) * 100;
+      const avgDiff = newAvg - 4.52, negDiff = 14 - negPct;
+      document.getElementById("simRating").textContent = newAvg.toFixed(2).replace(".", ",");
+      document.getElementById("simRatingDelta").textContent = avgDiff === 0 ? "sama dengan 4,52" : `+${avgDiff.toFixed(2).replace(".", ",")} dari 4,52`;
+      document.getElementById("simNegPct").textContent = `${negPct.toFixed(1).replace(".", ",")}%`;
+      document.getElementById("simNegDelta").textContent = negDiff === 0 ? "tetap 14,0%" : `turun ${negDiff.toFixed(1).replace(".", ",")}%`;
+      document.getElementById("simPosPct").textContent = `${posPct.toFixed(1).replace(".", ",")}%`;
+      document.getElementById("simResolved").textContent = `${resolved}/7 pulih`;
+      document.getElementById("simCountLabel").textContent = `${newPos} Pos • 17 Net • ${newNeg} Neg`;
+      document.getElementById("barSimPos").style.width = `${posPct}%`;
+      document.getElementById("barSimNet").style.width = `34%`;
+      document.getElementById("barSimNeg").style.width = `${negPct}%`;
+    }
+    sliderService.addEventListener("input", updateSimulation);
+    sliderFacility.addEventListener("input", updateSimulation);
+    document.getElementById("btnResetSim").addEventListener("click", () => {
+      sliderService.value = 50; sliderFacility.value = 30; updateSimulation();
+    });
+
+    // =========================================================
+    // 7. TEMA GELAP/TERANG, PRESENTASI, CETAK, SCROLL & COUNT-UP
+    // =========================================================
+    function syncChartsWithTheme() {
+      const p = getChartPalette();
+      [aspectBarChart, monthlyTrendChart, ratingDistChart, compChart].forEach((ch) => {
+        if (!ch) return;
+        if (ch.options.scales && ch.options.scales.x) {
+          ch.options.scales.x.ticks.color = p.text;
+          if (ch.options.scales.x.grid && ch.options.scales.x.grid.display !== false) ch.options.scales.x.grid.color = p.grid;
+        }
+        if (ch.options.scales && ch.options.scales.y) {
+          ch.options.scales.y.ticks.color = p.text;
+          ch.options.scales.y.grid.color = p.grid;
+        }
+        if (ch.options.plugins && ch.options.plugins.legend && ch.options.plugins.legend.labels) {
+          ch.options.plugins.legend.labels.color = p.text;
+        }
+        ch.update();
+      });
+      if (sentimentDoughnutChart) {
+        sentimentDoughnutChart.data.datasets[0].borderColor = p.border;
+        sentimentDoughnutChart.options.plugins.legend.labels.color = p.text;
+        sentimentDoughnutChart.update();
+      }
+    }
+
+    const themeToggle = document.getElementById("themeToggle");
+    function applyTheme(theme) {
+      const isDark = theme === "dark";
+      document.documentElement.classList.toggle("dark", isDark);
+      themeToggle.setAttribute("aria-checked", isDark ? "true" : "false");
+      syncChartsWithTheme();
+      syncMapTheme();
+    }
+    let savedTheme = "light";
+    try { savedTheme = localStorage.getItem("racotta_voc_theme") || "light"; } catch (e) {}
+    applyTheme(savedTheme);
+    themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+      applyTheme(next);
+      try { localStorage.setItem("racotta_voc_theme", next); } catch (e) {}
+    });
+
+    // Scroll indicator
+    const scrollProgress = document.getElementById("scrollProgress");
+    window.addEventListener("scroll", () => {
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      scrollProgress.style.width = `${h > 0 ? Math.min(100, Math.max(0, (window.scrollY / h) * 100)) : 0}%`;
+    });
+
+    // Mode Presentasi
+    const btnPresentation = document.getElementById("btnPresentation");
+    const labelPresentation = document.getElementById("labelPresentation");
+    btnPresentation.addEventListener("click", () => {
+      const isPres = document.body.classList.toggle("presentation-mode");
+      labelPresentation.textContent = isPres ? "Keluar" : "Presentasi";
+      try {
+        if (isPres && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else if (!isPres && document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch (e) {}
+      setTimeout(() => { if (map) map.invalidateSize(); }, 200);
+    });
+
+
+    // Count-Up KPI
+    function animateCount(el, target, duration, fmt) {
+      if (!el) return;
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.textContent = fmt(target); return;
+      }
+      const start = performance.now();
+      function tick(now) {
+        const pr = Math.min(1, (now - start) / duration);
+        el.textContent = fmt(target * (1 - Math.pow(1 - pr, 3)));
+        if (pr < 1) requestAnimationFrame(tick);
+        else el.textContent = fmt(target);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    // =========================================================
+    // 8. TOMBOL PASANG APLIKASI (PWA INSTALL PROMPT + PANDUAN)
+    // =========================================================
+    let deferredInstallPrompt = null;
+    const btnInstallApp = document.getElementById("btnInstallApp");
+    const labelInstallApp = document.getElementById("labelInstallApp");
+    const installModal = document.getElementById("installModal");
+    const btnCloseInstallModal = document.getElementById("btnCloseInstallModal");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      btnInstallApp.classList.add("hidden");
+      showToast("Aplikasi Racotta VoC berhasil dipasang!");
+    });
+
+    btnInstallApp.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          if (outcome === "accepted") {
+            showToast("Memasang Racotta VoC ke layar utama...");
+          }
+        } catch (e) {}
+        deferredInstallPrompt = null;
+      } else {
+        installModal.classList.remove("hidden");
+      }
+    });
+
+    function closeInstallModal() {
+      installModal.classList.add("hidden");
+    }
+    btnCloseInstallModal.addEventListener("click", closeInstallModal);
+    installModal.addEventListener("click", (e) => {
+      if (e.target === installModal) closeInstallModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeInstallModal();
+    });
+
+    // Init
+    navigateTo("beranda");
+    renderTable();
+    renderCompetitors();
+    updateSimulation();
+    animateCount(document.getElementById("kpiTotalReviews"), 50, 850, (v) => String(Math.round(v)));
+    animateCount(document.getElementById("kpiNegPercent"), 14.0, 900, (v) => `${v.toFixed(1).replace(".", ",")}%`);
+    animateCount(document.getElementById("kpiAvgRating"), 4.52, 950, (v) => v.toFixed(2).replace(".", ","));
+  </script>
+</body>
+</html>
